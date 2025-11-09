@@ -1,0 +1,12 @@
+{
+    "manifest_version": 3,
+    "name": "DLP Demo",
+    "version": "1.0",
+    "description": "Demonstrates prompt content checking.",
+    "content_scripts": [
+        {
+            "matches": ["*://chat.openai.com/*", "*://claude.ai/*", "*://gemini.google.com/*","*://chat.deepseek.com/*","*://chat.qwen.ai/*","*://perplexity.ai/*"],
+            "js": ["content.js"]
+        }
+    ]
+}
