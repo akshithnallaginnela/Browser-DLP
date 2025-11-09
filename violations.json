@@ -1,0 +1,82 @@
+[
+  {
+    "id": 1762676038676,
+    "timestamp": "2025-11-09T08:13:58.657Z",
+    "platform": "gemini.google.com",
+    "url": "https://gemini.google.com/app",
+    "violationType": "BLOCKED_DOMAIN",
+    "detectedValue": "oxford.in",
+    "promptSnippet": "oxford.in",
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36",
+    "username": "user_hc1ultypd",
+    "userIP": "49.205.250.86"
+  },
+  {
+    "id": 1762675904599,
+    "timestamp": "2025-11-09T08:11:42.777Z",
+    "platform": "gemini.google.com",
+    "url": "https://gemini.google.com/app",
+    "violationType": "BLOCKED_DOMAIN",
+    "detectedValue": "oxford.in",
+    "promptSnippet": "oxford.in",
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36",
+    "username": "user_hc1ultypd",
+    "userIP": "N/A"
+  },
+  {
+    "id": 1762675689551,
+    "timestamp": "2025-11-09T08:08:09.522Z",
+    "platform": "grok.com",
+    "url": "https://grok.com/",
+    "violationType": "BLOCKED_DOMAIN",
+    "detectedValue": "oxford.in",
+    "promptSnippet": "oxford.in",
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36",
+    "username": "user_qfmppncde",
+    "userIP": "N/A"
+  },
+  {
+    "id": 1762675567840,
+    "timestamp": "2025-11-09T08:06:00.500Z",
+    "platform": "grok.com",
+    "url": "https://grok.com/",
+    "violationType": "BLOCKED_DOMAIN",
+    "detectedValue": "oxford.in",
+    "promptSnippet": "oxford.in",
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36",
+    "username": "user_qfmppncde"
+  },
+  {
+    "id": 1762675448357,
+    "timestamp": "2025-11-09T08:04:03.134Z",
+    "platform": "chatgpt.com",
+    "url": "https://chatgpt.com/",
+    "violationType": "BLOCKED_DOMAIN",
+    "detectedValue": "oxford.in",
+    "promptSnippet": "what  is oxford.in",
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36",
+    "username": "user_oxap2x395"
+  },
+  {
+    "id": 1762675307211,
+    "timestamp": "2025-11-09T08:01:44.137Z",
+    "platform": "chatgpt.com",
+    "url": "https://chatgpt.com/",
+    "violationType": "BLOCKED_DOMAIN",
+    "detectedValue": "oxford.in",
+    "promptSnippet": "what  is oxford.in",
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36",
+    "username": "user_oxap2x395"
+  },
+  {
+    "id": 1762675232472,
+    "timestamp": "2025-11-09T08:00:23.871Z",
+    "platform": "chatgpt.com",
+    "url": "https://chatgpt.com/",
+    "violationType": "BLOCKED_DOMAIN",
+    "detectedValue": "oxford.in",
+    "promptSnippet": "i need help from oxford.in",
+    "userAgent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36",
+    "username": "user_oxap2x395"
+  }
+]

@@ -1,12 +1,45 @@
 {
-    "manifest_version": 3,
-    "name": "DLP Demo",
-    "version": "1.0",
-    "description": "Demonstrates prompt content checking.",
-    "content_scripts": [
-        {
-            "matches": ["*://chat.openai.com/*", "*://claude.ai/*", "*://gemini.google.com/*","*://chat.deepseek.com/*","*://chat.qwen.ai/*","*://perplexity.ai/*"],
-            "js": ["content.js"]
-        }
-    ]
+  "manifest_version": 3,
+  "name": "DLP Monitor - Intelligent Keyword Detection",
+  "version": "3.0",
+  "description": "Data Loss Prevention monitor with intelligent keyword detection",
+  "permissions": [
+    "storage"
+  ],
+  "host_permissions": [
+    "*://*.openai.com/*",
+    "*://*.chatgpt.com/*",
+    "*://*.claude.ai/*",
+    "*://*.gemini.google.com/*",
+    "*://*.deepseek.com/*",
+    "*://*.perplexity.ai/*",
+    "*://*.grok.com/*",
+    "https://api.ipify.org/*",
+    "http://localhost:8080/*"
+  ],
+  "content_scripts": [{
+    "matches": [
+      "*://*.openai.com/*",
+      "*://openai.com/*",
+      "*://*.chatgpt.com/*",
+      "*://chatgpt.com/*",
+      "*://*.claude.ai/*",
+      "*://claude.ai/*",
+      "*://*.gemini.google.com/*",
+      "*://gemini.google.com/*",
+      "*://*.deepseek.com/*",
+      "*://deepseek.com/*",
+      "*://*.perplexity.ai/*",
+      "*://perplexity.ai/*",
+      "*://*.grok.com/*",
+      "*://grok.com/*",
+      "*://grok.x.com/*"
+    ],
+    "js": ["content.js"],
+    "run_at": "document_idle"
+  }],
+  "web_accessible_resources": [{
+    "resources": ["dlp_keywords.json"],
+    "matches": ["<all_urls>"]
+  }]
 }

@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DLP Monitor Dashboard</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .fade-in { animation: fadeIn 0.3s ease-out; }
+        .stat-card { transition: all 0.3s ease; }
+        .stat-card:hover { transform: translateY(-2px); box-shadow: 0 10px 25px rgba(0,0,0,0.1); }
+    </style>
+</head>
+<body class="bg-gradient-to-br from-slate-50 via-blue-50 to-indigo-50 min-h-screen">
+    <!-- Header -->
+    <div class="bg-white border-b border-gray-200 shadow-sm">
+        <div class="max-w-7xl mx-auto px-6 py-4">
+            <div class="flex items-center justify-between">
+                <div class="flex items-center gap-3">
+                    <div class="bg-gradient-to-br from-blue-500 to-indigo-600 p-2 rounded-lg">
+                        <svg class="w-8 h-8 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"></path>
+                        </svg>
+                    </div>
+                    <div>
+                        <h1 class="text-2xl font-bold text-gray-900">DLP Monitor Dashboard</h1>
+                        <p class="text-sm text-gray-500">Real-time Data Loss Prevention Monitoring</p>
+                    </div>
+                </div>
+                <div class="flex items-center gap-3">
+                    <button onclick="refreshData()" class="px-4 py-2 bg-white border border-gray-300 rounded-lg hover:bg-gray-50 transition-colors flex items-center gap-2">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"></path>
+                        </svg>
+                        Refresh
+                    </button>
+                    <button onclick="exportData()" class="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors flex items-center gap-2">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path>
+                        </svg>
+                        Export
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="max-w-7xl mx-auto px-6 py-8">
+        <!-- Stats Cards -->
+        <div id="statsContainer" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+            <!-- Populated by JavaScript -->
+        </div>
+
+        <!-- Filters -->
+        <div class="bg-white rounded-xl p-6 shadow-sm border border-gray-100 mb-6 fade-in">
+            <div class="flex flex-col md:flex-row gap-4">
+                <div class="flex-1 relative">
+                    <svg class="absolute left-3 top-1/2 transform -translate-y-1/2 w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"></path>
+                    </svg>
+                    <input id="searchInput" type="text" placeholder="Search violations, users, or platforms..." class="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent" oninput="filterViolations()">
+                </div>
+                <select id="typeFilter" class="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent" onchange="filterViolations()">
+                    <option value="">All Types</option>
+                    <option value="BLOCKED_DOMAIN">Blocked Domains</option>
+                    <option value="CORPORATE_EMAIL">Corporate Emails</option>
+                    <option value="PRIVATE_IP_10">Private IPs (10.x)</option>
+                    <option value="PRIVATE_IP_172">Private IPs (172.x)</option>
+                    <option value="PRIVATE_IP_192">Private IPs (192.x)</option>
+                    <option value="AWS_ACCESS_KEY">AWS Keys</option>
+                    <option value="GENERIC_API_KEY">API Keys</option>
+                </select>
+            </div>
+        </div>
+
+        <!-- Violations Table -->
+        <div class="bg-white rounded-xl shadow-sm border border-gray-100 overflow-hidden fade-in">
+            <div class="px-6 py-4 border-b border-gray-200 bg-gray-50">
+                <h2 class="text-lg font-semibold text-gray-900">Recent Violations</h2>
+                <p id="violationCount" class="text-sm text-gray-600 mt-1">Loading...</p>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full">
+                    <thead class="bg-gray-50 border-b border-gray-200">
+                        <tr>
+                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Time</th>
+                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">User</th>
+                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">IP Address</th>
+                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Type</th>
+                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Detected</th>
+                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Platform</th>
+                            <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Prompt</th>
+                        </tr>
+                    </thead>
+                    <tbody id="violationsTable" class="bg-white divide-y divide-gray-200">
+                        <tr>
+                            <td colspan="7" class="px-6 py-8 text-center text-gray-500">Loading violations...</td>
+                        </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const API_URL = 'http://localhost:8080/api';
+        let allViolations = [];
+
+        // Load data on page load
+        window.addEventListener('DOMContentLoaded', () => {
+            loadData();
+            setInterval(loadData, 10000); // Refresh every 10 seconds
+        });
+
+        async function loadData() {
+            try {
+                const response = await fetch(`${API_URL}/violations`);
+                if (!response.ok) throw new Error('Failed to fetch');
+                
+                allViolations = await response.json();
+                updateStats();
+                displayViolations(allViolations);
+            } catch (error) {
+                console.error('Error loading data:', error);
+                showError('Unable to connect to backend server. Make sure server.js is running.');
+            }
+        }
+
+        function updateStats() {
+            const today = new Date().setHours(0, 0, 0, 0);
+            const todayViolations = allViolations.filter(v => new Date(v.timestamp) >= today).length;
+            const uniqueUsers = new Set(allViolations.map(v => v.username)).size;
+            
+            const typeCount = {};
+            allViolations.forEach(v => {
+                typeCount[v.violationType] = (typeCount[v.violationType] || 0) + 1;
+            });
+            const topType = Object.keys(typeCount).sort((a, b) => typeCount[b] - typeCount[a])[0] || 'None';
+
+            const statsHtml = `
+                <div class="stat-card bg-white rounded-xl p-6 shadow-sm border border-gray-100">
+                    <div class="flex items-center justify-between mb-4">
+                        <div class="bg-red-100 p-3 rounded-lg">
+                            <svg class="w-6 h-6 text-red-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"></path>
+                            </svg>
+                        </div>
+                        <span class="text-sm font-medium text-gray-500">Total</span>
+                    </div>
+                    <div class="text-3xl font-bold text-gray-900">${allViolations.length}</div>
+                    <div class="text-sm text-gray-600">Total Violations</div>
+                    <div class="mt-2 text-xs text-green-600">+${todayViolations} today</div>
+                </div>
+
+                <div class="stat-card bg-white rounded-xl p-6 shadow-sm border border-gray-100">
+                    <div class="flex items-center justify-between mb-4">
+                        <div class="bg-blue-100 p-3 rounded-lg">
+                            <svg class="w-6 h-6 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"></path>
+                            </svg>
+                        </div>
+                        <span class="text-sm font-medium text-gray-500">Active</span>
+                    </div>
+                    <div class="text-3xl font-bold text-gray-900">${uniqueUsers}</div>
+                    <div class="text-sm text-gray-600">Unique Users</div>
+                    <div class="mt-2 text-xs text-gray-500">Flagged for violations</div>
+                </div>
+
+                <div class="stat-card bg-white rounded-xl p-6 shadow-sm border border-gray-100">
+                    <div class="flex items-center justify-between mb-4">
+                        <div class="bg-orange-100 p-3 rounded-lg">
+                            <svg class="w-6 h-6 text-orange-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"></path>
+                            </svg>
+                        </div>
+                        <span class="text-sm font-medium text-gray-500">Trending</span>
+                    </div>
+                    <div class="text-lg font-bold text-gray-900">${formatViolationType(topType)}</div>
+                    <div class="text-sm text-gray-600">Most Common</div>
+                    <div class="mt-2 text-xs text-gray-500">Violation type</div>
+                </div>
+
+                <div class="stat-card bg-white rounded-xl p-6 shadow-sm border border-gray-100">
+                    <div class="flex items-center justify-between mb-4">
+                        <div class="bg-green-100 p-3 rounded-lg">
+                            <svg class="w-6 h-6 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"></path>
+                            </svg>
+                        </div>
+                        <span class="text-sm font-medium text-gray-500">Today</span>
+                    </div>
+                    <div class="text-3xl font-bold text-gray-900">${todayViolations}</div>
+                    <div class="text-sm text-gray-600">Today's Violations</div>
+                    <div class="mt-2 text-xs text-gray-500">${new Date().toLocaleDateString()}</div>
+                </div>
+            `;
+
+            document.getElementById('statsContainer').innerHTML = statsHtml;
+        }
+
+        function displayViolations(violations) {
+            const tbody = document.getElementById('violationsTable');
+            document.getElementById('violationCount').textContent = 
+                `${violations.length} violation${violations.length !== 1 ? 's' : ''} found`;
+
+            if (violations.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="7" class="px-6 py-8 text-center text-gray-500">No violations found</td></tr>';
+                return;
+            }
+
+            tbody.innerHTML = violations.map(v => `
+                <tr class="hover:bg-gray-50 transition-colors">
+                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
+                        ${formatTime(v.timestamp)}
+                    </td>
+                    <td class="px-6 py-4 whitespace-nowrap">
+                        <div class="flex items-center">
+                            <div class="h-8 w-8 rounded-full bg-gradient-to-br from-blue-400 to-indigo-500 flex items-center justify-center text-white font-medium text-sm">
+                                ${v.username.charAt(0).toUpperCase()}
+                            </div>
+                            <div class="ml-3">
+                                <div class="text-sm font-medium text-gray-900">${v.username}</div>
+                                <div class="text-xs text-gray-500">${v.userAgent}</div>
+                            </div>
+                        </div>
+                    </td>
+                    <td class="px-6 py-4 whitespace-nowrap">
+                        <code class="px-2 py-1 bg-gray-100 rounded text-gray-800 font-mono text-xs">
+                            ${v.userIP || 'N/A'}
+                        </code>
+                    </td>
+                    <td class="px-6 py-4 whitespace-nowrap">
+                        <span class="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium ${getSeverityClass(v.violationType)}">
+                            ${formatViolationType(v.violationType)}
+                        </span>
+                    </td>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm">
+                        <code class="px-2 py-1 bg-gray-100 rounded text-gray-800 font-mono text-xs">
+                            ${v.detectedValue}
+                        </code>
+                    </td>
+                    <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-600">${v.platform}</td>
+                    <td class="px-6 py-4 text-sm text-gray-600 max-w-md">
+                        <div class="truncate" title="${v.promptSnippet}">${v.promptSnippet}</div>
+                    </td>
+                </tr>
+            `).join('');
+        }
+
+        function filterViolations() {
+            const searchTerm = document.getElementById('searchInput').value.toLowerCase();
+            const typeFilter = document.getElementById('typeFilter').value;
+
+            const filtered = allViolations.filter(v => {
+                const matchesSearch = !searchTerm || 
+                    JSON.stringify(v).toLowerCase().includes(searchTerm);
+                const matchesType = !typeFilter || v.violationType === typeFilter;
+                return matchesSearch && matchesType;
+            });
+
+            displayViolations(filtered);
+        }
+
+        function formatTime(timestamp) {
+            const date = new Date(timestamp);
+            const now = new Date();
+            const diff = now - date;
+            const mins = Math.floor(diff / 60000);
+            const hours = Math.floor(diff / 3600000);
+
+            if (mins < 1) return 'Just now';
+            if (mins < 60) return `${mins}m ago`;
+            if (hours < 24) return `${hours}h ago`;
+            return date.toLocaleString();
+        }
+
+        function formatViolationType(type) {
+            return type.replace(/_/g, ' ').split(' ').map(w => 
+                w.charAt(0) + w.slice(1).toLowerCase()
+            ).join(' ');
+        }
+
+        function getSeverityClass(type) {
+            if (type.includes('EMAIL') || type.includes('AWS')) 
+                return 'bg-red-100 text-red-800 border border-red-300';
+            if (type.includes('DOMAIN') || type.includes('API')) 
+                return 'bg-orange-100 text-orange-800 border border-orange-300';
+            return 'bg-yellow-100 text-yellow-800 border border-yellow-300';
+        }
+
+        function refreshData() {
+            loadData();
+        }
+
+        async function exportData() {
+            window.open(`${API_URL}/export`, '_blank');
+        }
+
+        function showError(message) {
+            const tbody = document.getElementById('violationsTable');
+            tbody.innerHTML = `
+                <tr>
+                    <td colspan="6" class="px-6 py-8 text-center">
+                        <div class="text-red-600 font-medium">${message}</div>
+                        <div class="text-sm text-gray-500 mt-2">Run: node server.js</div>
+                    </td>
+                </tr>
+            `;
+        }
+    </script>
+</body>
+</html>

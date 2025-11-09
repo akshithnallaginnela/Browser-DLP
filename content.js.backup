@@ -1,0 +1,594 @@
+// DLP Monitor - Universal AI Chat Platform Support with Custom Rules
+console.log('🚀 DLP Monitor: Extension loaded');
+
+// Configuration
+const CHECK_DELAY = 300; // ms
+const RETRY_DELAY = 1500; // ms
+const MAX_RETRIES = 10;
+
+let retryCount = 0;
+
+// Utility: Debounce function
+function debounce(func, wait) {
+  let timeout;
+  return function executedFunction(...args) {
+    clearTimeout(timeout);
+    timeout = setTimeout(() => func(...args), wait);
+  };
+}
+
+// === LOG VIOLATION TO BACKEND ===
+async function logViolation(violationType, detectedValue, fullText) {
+  try {
+    // Initialize userIP with a default value
+    let userIP = 'N/A';
+    
+    // Try multiple methods to get the IP address
+    try {
+      // Method 1: Try using WebRTC (works in most modern browsers)
+      try {
+        const peerConnection = window.RTCPeerConnection || window.mozRTCPeerConnection || window.webkitRTCPeerConnection;
+        if (peerConnection) {
+          const pc = new peerConnection({iceServers:[]});
+          pc.createDataChannel(''); // Create a data channel
+          pc.createOffer().then(pc.setLocalDescription.bind(pc)); // Create offer and set local description
+          
+          // Get the IP from the ICE candidates
+          pc.onicecandidate = (ice) => {
+            if (ice && ice.candidate && ice.candidate.candidate) {
+              const ipMatch = ice.candidate.candidate.match(/([0-9]{1,3}(\.[0-9]{1,3}){3}|[a-f0-9]{1,4}(:[a-f0-9]{1,4}){7})/);
+              if (ipMatch) {
+                userIP = ipMatch[1];
+                pc.close();
+              }
+            }
+          };
+        }
+      } catch (e) {
+        console.log('WebRTC IP detection failed, trying fallback...');
+      }
+      
+      // Method 2: If WebRTC failed, try public IP services
+      if (userIP === 'N/A' || userIP === '0.0.0.0') {
+        const ipServices = [
+          'https://api.ipify.org?format=json',
+          'https://api64.ipify.org?format=json',
+          'https://ipapi.co/json/'
+        ];
+        
+        for (const service of ipServices) {
+          try {
+            const response = await fetch(service, { cache: 'no-store' });
+            if (response.ok) {
+              const data = await response.json();
+              userIP = data.ip || data.ip_address || userIP;
+              if (userIP !== 'N/A') break;
+            }
+          } catch (e) {
+            console.log(`IP service ${service} failed, trying next...`);
+          }
+        }
+      }
+      
+      // Method 3: If still no IP, try to get it from the error message
+      if (userIP === 'N/A' || userIP === '0.0.0.0') {
+        try {
+          // This is a fallback that might work in some environments
+          const response = await fetch('https://httpbin.org/ip', { cache: 'no-store' });
+          if (response.ok) {
+            const data = await response.json();
+            userIP = data.origin || userIP;
+          }
+        } catch (e) {
+          console.log('Final IP detection fallback failed');
+        }
+      }
+      
+      console.log('Detected IP:', userIP);
+    } catch (e) {
+      console.error('Error detecting IP:', e);
+    }
+
+    const violation = {
+      timestamp: new Date().toISOString(),
+      platform: window.location.hostname,
+      url: window.location.href,
+      violationType: violationType,
+      detectedValue: detectedValue,
+      promptSnippet: fullText.substring(0, 200), // First 200 chars
+      userAgent: navigator.userAgent,
+      username: await getUserIdentifier(),
+      userIP: userIP
+    };
+    
+    // Send to your backend API
+    const response = await fetch('http://localhost:8080/api/violations', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(violation)
+    });
+    
+    if (response.ok) {
+      console.log('✅ Violation logged to dashboard');
+    }
+  } catch (error) {
+    console.error('Failed to log violation:', error);
+    // Fallback: store locally
+    storeViolationLocally(violationType, detectedValue, fullText);
+  }
+}
+
+// Get user identifier (email from browser if available)
+async function getUserIdentifier() {
+  // Try to get email from browser profile
+  try {
+    if (typeof chrome !== 'undefined' && chrome.identity) {
+      const userInfo = await chrome.identity.getProfileUserInfo();
+      if (userInfo.email) return userInfo.email;
+    }
+  } catch (e) {}
+  
+  // Fallback: generate persistent ID
+  let userId = localStorage.getItem('dlp_user_id');
+  if (!userId) {
+    userId = 'user_' + Math.random().toString(36).substr(2, 9);
+    localStorage.setItem('dlp_user_id', userId);
+  }
+  return userId;
+}
+
+// Store violation locally as backup
+function storeViolationLocally(violationType, detectedValue, fullText) {
+  const violations = JSON.parse(localStorage.getItem('dlp_violations') || '[]');
+  violations.push({
+    timestamp: new Date().toISOString(),
+    platform: window.location.hostname,
+    violationType: violationType,
+    detectedValue: detectedValue,
+    promptSnippet: fullText.substring(0, 200)
+  });
+  // Keep only last 100 violations
+  if (violations.length > 100) violations.shift();
+  localStorage.setItem('dlp_violations', JSON.stringify(violations));
+}
+
+// === ENHANCED DLP CHECKING WITH CUSTOM RULES ===
+function checkForSensitiveData(text) {
+  if (!text || typeof text !== 'string') return false;
+  
+  const lowerText = text.toLowerCase();
+  
+  // === BLOCKED DOMAINS ===
+  const blockedDomains = [
+    'oxford.in',
+    'netcracker.com'
+  ];
+  
+  for (const domain of blockedDomains) {
+    if (lowerText.includes(domain)) {
+      logViolation('BLOCKED_DOMAIN', domain, text);
+      alert(`⚠️ DLP WARNING: Sensitive domain detected: ${domain}\nPlease remove before sending.`);
+      console.warn(`🔴 DLP Monitor: Blocked domain detected: ${domain}`);
+      return true;
+    }
+  }
+  
+  // === CORPORATE EMAIL ADDRESSES ===
+  const emailPattern = /\b[a-zA-Z]+(?:\.[a-zA-Z]+)*@netcracker\.com\b/gi;
+  if (emailPattern.test(text)) {
+    const emails = [...new Set(text.match(emailPattern) || [])];
+    alert(
+      `⚠️ DLP WARNING: Corporate email(s) detected:\n${emails.join(', ')}\n\nPlease remove corporate email addresses before sending.`
+    );
+    console.warn(`🔴 DLP Monitor: Corporate email detected: ${emails.join(', ')}`);
+    return true;
+  }
+  
+  // === PRIVATE IP ADDRESSES: 10.x.x.x ===
+  const ip10Pattern = /\b10\.\d{1,3}\.\d{1,3}\.\d{1,3}\b/g;
+  if (ip10Pattern.test(text)) {
+    const ips = text.match(ip10Pattern) || [];
+    alert(`⚠️ DLP WARNING: Private IP (10.x.x.x) detected:\n${ips.join(', ')}\n\nRemove internal IPs before sending.`);
+    console.warn(`🔴 DLP Monitor: Private IP (10.x) detected: ${ips.join(', ')}`);
+    return true;
+  }
+  
+  // === PRIVATE IP ADDRESSES: 172.16.0.0 - 172.31.255.255 ===
+  const ip172Pattern = /\b172\.(1[6-9]|2[0-9]|3[0-1])\.\d{1,3}\.\d{1,3}\b/g;
+  if (ip172Pattern.test(text)) {
+    const ips = text.match(ip172Pattern) || [];
+    alert(`⚠️ DLP WARNING: Private IP (172.16-31.x.x) detected:\n${ips.join(', ')}\n\nRemove internal IPs before sending.`);
+    console.warn(`🔴 DLP Monitor: Private IP (172.16-31.x) detected: ${ips.join(', ')}`);
+    return true;
+  }
+  
+  // === PRIVATE IP ADDRESSES: 192.168.x.x ===
+  const ip192Pattern = /\b192\.168\.\d{1,3}\.\d{1,3}\b/g;
+  if (ip192Pattern.test(text)) {
+    const ips = text.match(ip192Pattern) || [];
+    alert(`⚠️ DLP WARNING: Private IP (192.168.x.x) detected:\n${ips.join(', ')}\n\nRemove internal IPs before sending.`);
+    console.warn(`🔴 DLP Monitor: Private IP (192.168.x) detected: ${ips.join(', ')}`);
+    return true;
+  }
+  
+  // === FUTURE: API KEYS, AWS, AZURE, GCP, SECRETS ===
+  // Add additional patterns below:
+  
+  // AWS Access Keys
+  const awsKeyPattern = /AKIA[0-9A-Z]{16}/g;
+  if (awsKeyPattern.test(text)) {
+    alert(`⚠️ DLP WARNING: Possible AWS Access Key detected!\n\nRemove API keys before sending.`);
+    console.warn(`🔴 DLP Monitor: AWS Access Key pattern detected`);
+    return true;
+  }
+  
+  // Generic API Key patterns (common formats)
+  const apiKeyPattern = /\b[a-zA-Z0-9_-]{32,}\b/g;
+  const matches = text.match(apiKeyPattern) || [];
+  for (const match of matches) {
+    if (match.length >= 40 && /[A-Z]/.test(match) && /[a-z]/.test(match) && /[0-9]/.test(match)) {
+      alert(`⚠️ DLP WARNING: Possible API key or secret detected!\n\nPlease verify and remove sensitive keys.`);
+      console.warn(`🔴 DLP Monitor: Possible API key detected`);
+      return true;
+    }
+  }
+  
+  return false;
+}
+
+// Enhanced platform-specific selectors with priority order
+const PLATFORM_SELECTORS = {
+  'openai.com': [
+    'textarea[id*="prompt"]',
+    'textarea#prompt-textarea',
+    'div#prompt-textarea[contenteditable="true"]',
+    '[data-id*="root"] textarea',
+    'form textarea',
+    'main textarea',
+    'textarea[placeholder*="Message"]',
+    'textarea[rows]',
+    '[contenteditable="true"][data-placeholder]'
+  ],
+  'chatgpt.com': [
+    'textarea[id*="prompt"]',
+    'textarea#prompt-textarea',
+    'div#prompt-textarea[contenteditable="true"]',
+    '[data-id*="root"] textarea',
+    'form textarea',
+    'main textarea',
+    'textarea[placeholder*="Message"]',
+    'textarea[rows]',
+    '[contenteditable="true"][data-placeholder]'
+  ],
+  'chat.com': [
+    'textarea[id*="prompt"]',
+    'textarea#prompt-textarea',
+    'div#prompt-textarea[contenteditable="true"]',
+    '[data-id*="root"] textarea',
+    'form textarea',
+    'main textarea',
+    'textarea[placeholder*="Message"]',
+    'textarea[rows]',
+    '[contenteditable="true"][data-placeholder]'
+  ],
+  'claude.ai': [
+    '[data-testid="chat-input"]',
+    '.ProseMirror[contenteditable="true"]',
+    '[role="textbox"][contenteditable="true"]',
+    'div[contenteditable="true"]'
+  ],
+  'gemini.google.com': [
+    '.ql-editor[contenteditable="true"]',
+    '[contenteditable="true"][data-placeholder]',
+    'rich-textarea [contenteditable="true"]',
+    '[role="textbox"][contenteditable="true"]',
+    '.textarea-container [contenteditable="true"]'
+  ],
+  'bard.google.com': [
+    '.ql-editor[contenteditable="true"]',
+    '[contenteditable="true"][data-placeholder]',
+    'rich-textarea [contenteditable="true"]',
+    '[role="textbox"][contenteditable="true"]'
+  ],
+  'deepseek.com': [
+    '[data-testid="chat-input"]',
+    '.ProseMirror[contenteditable="true"]',
+    '[contenteditable="true"][role="textbox"]',
+    'textarea[placeholder*="DeepSeek"]',
+    'textarea[placeholder*="message"]'
+  ],
+  'qwen.ai': [
+    '[data-testid="chat-input"]',
+    '.ProseMirror[contenteditable="true"]',
+    '[contenteditable="true"][role="textbox"]',
+    'textarea[placeholder*="Qwen"]',
+    'textarea'
+  ],
+  'perplexity.ai': [
+    'textarea[placeholder*="Ask"]',
+    'textarea[placeholder*="anything"]',
+    'textarea[rows]',
+    '[role="textbox"]',
+    '[contenteditable="true"]',
+    'form textarea',
+    'textarea'
+  ],
+  'x.ai': [
+    'textarea[placeholder*="Ask"]',
+    'textarea[placeholder*="Grok"]',
+    'textarea[rows]',
+    '[data-testid="chat-input"]',
+    '[contenteditable="true"]',
+    '[role="textbox"]',
+    'form textarea',
+    'textarea'
+  ],
+  'grok.com': [
+    'textarea[placeholder*="Ask"]',
+    'textarea[placeholder*="Message"]',
+    'textarea[rows]',
+    '[data-testid="chat-input"]',
+    '[contenteditable="true"]',
+    '[role="textbox"]',
+    'form textarea',
+    'textarea'
+  ]
+};
+
+// Generic fallback selectors (in priority order)
+const FALLBACK_SELECTORS = [
+  'textarea[placeholder*="message" i]',
+  'textarea[placeholder*="ask" i]',
+  'textarea[placeholder*="chat" i]',
+  'textarea[placeholder*="prompt" i]',
+  'textarea[rows]',
+  'form textarea',
+  'main textarea',
+  '[contenteditable="true"][role="textbox"]',
+  '.ProseMirror[contenteditable="true"]',
+  '[contenteditable="true"][data-placeholder]',
+  '[contenteditable="true"]',
+  'textarea[tabindex="0"]',
+  'textarea'
+];
+
+// Find input element for current platform
+function findInputElement() {
+  const hostname = window.location.hostname;
+  console.log(`🔍 DLP Monitor: Searching for input on ${hostname} (Attempt ${retryCount + 1})`);
+  
+  // Try platform-specific selectors first
+  for (const [domain, selectors] of Object.entries(PLATFORM_SELECTORS)) {
+    if (hostname.includes(domain)) {
+      console.log(`🎯 DLP Monitor: Trying ${domain} selectors...`);
+      for (const selector of selectors) {
+        try {
+          const elements = document.querySelectorAll(selector);
+          if (elements.length > 0) {
+            // Find visible and interactable element
+            for (const element of elements) {
+              if (isElementVisible(element) && !element.disabled && !element.readOnly) {
+                console.log(`✅ DLP Monitor: Found input using selector: ${selector}`);
+                return element;
+              }
+            }
+          }
+        } catch (e) {
+          console.debug(`Selector failed: ${selector}`, e);
+        }
+      }
+    }
+  }
+  
+  // Try fallback selectors
+  console.log('⚠️ DLP Monitor: Platform-specific selectors failed, trying fallbacks...');
+  for (const selector of FALLBACK_SELECTORS) {
+    try {
+      const elements = document.querySelectorAll(selector);
+      if (elements.length > 0) {
+        for (const element of elements) {
+          if (isElementVisible(element) && !element.disabled && !element.readOnly) {
+            console.log(`✅ DLP Monitor: Found input using fallback selector: ${selector}`);
+            return element;
+          }
+        }
+      }
+    } catch (e) {
+      console.debug(`Fallback selector failed: ${selector}`, e);
+    }
+  }
+  
+  console.warn('⚠️ DLP Monitor: No input element found');
+  return null;
+}
+
+// Check if element is visible
+function isElementVisible(element) {
+  if (!element) return false;
+  
+  const style = window.getComputedStyle(element);
+  const rect = element.getBoundingClientRect();
+  
+  return (
+    style.display !== 'none' &&
+    style.visibility !== 'hidden' &&
+    style.opacity !== '0' &&
+    rect.width > 0 &&
+    rect.height > 0
+  );
+}
+
+// Extract text from various input types
+function getTextContent(element) {
+  if (!element) return '';
+  
+  return (
+    element.value || // textarea
+    element.textContent?.trim() || // contenteditable
+    element.innerText?.trim() || // alternative
+    ''
+  );
+}
+
+// Main monitoring logic
+let lastCheckedText = '';
+let currentInput = null;
+let mutationObserver = null;
+
+function attachMonitoring(inputElement) {
+  if (!inputElement) return false;
+  
+  // Prevent duplicate attachment
+  if (inputElement.dataset.dlpMonitorAttached === 'true') {
+    console.log('ℹ️ DLP Monitor: Already monitoring this element');
+    return true;
+  }
+  
+  inputElement.dataset.dlpMonitorAttached = 'true';
+  currentInput = inputElement;
+  lastCheckedText = '';
+  retryCount = 0; // Reset retry count on success
+  
+  console.log('✅ DLP Monitor: Attaching listeners to:', inputElement.tagName, inputElement.getAttribute('placeholder'));
+  
+  // Check content function
+  const checkContent = () => {
+    const currentText = getTextContent(inputElement);
+    if (currentText !== lastCheckedText) {
+      lastCheckedText = currentText;
+      if (currentText) {
+        checkForSensitiveData(currentText);
+      }
+    }
+  };
+  
+  const debouncedCheck = debounce(checkContent, CHECK_DELAY);
+  
+  // Attach comprehensive event listeners
+  const events = ['input', 'keyup', 'keydown', 'change', 'blur'];
+  events.forEach(event => {
+    inputElement.addEventListener(event, debouncedCheck, true);
+  });
+  
+  // Handle paste events with immediate check
+  inputElement.addEventListener('paste', (e) => {
+    setTimeout(() => {
+      const pastedText = e.clipboardData?.getData('text') || '';
+      if (pastedText) {
+        checkForSensitiveData(pastedText);
+      }
+      checkContent();
+    }, 100);
+  }, true);
+  
+  // Handle composition events (for IME input)
+  inputElement.addEventListener('compositionend', debouncedCheck, true);
+  
+  console.log('✅ DLP Monitor: Event listeners attached successfully');
+  return true;
+}
+
+// Setup mutation observer to detect dynamic input changes
+function setupMutationObserver() {
+  if (mutationObserver) {
+    mutationObserver.disconnect();
+  }
+  
+  mutationObserver = new MutationObserver(debounce(() => {
+    if (!currentInput || !document.contains(currentInput)) {
+      console.log('♻️ DLP Monitor: Current input removed from DOM, searching for new one...');
+      currentInput = null;
+      retryCount = 0;
+      initialize();
+    } else {
+      // Check if there's a new input element that's better
+      const newInput = findInputElement();
+      if (newInput && newInput !== currentInput && !newInput.dataset.dlpMonitorAttached) {
+        console.log('♻️ DLP Monitor: Found better input element, reattaching...');
+        attachMonitoring(newInput);
+      }
+    }
+  }, 500));
+  
+  // Observe the entire document for changes
+  mutationObserver.observe(document.body, {
+    childList: true,
+    subtree: true,
+    attributes: false
+  });
+  
+  console.log('✅ DLP Monitor: Mutation observer active');
+}
+
+// Initialize the monitor
+function initialize() {
+  console.log(`🔄 DLP Monitor: Initializing... (Retry ${retryCount}/${MAX_RETRIES})`);
+  
+  const inputElement = findInputElement();
+  
+  if (inputElement) {
+    const success = attachMonitoring(inputElement);
+    if (success) {
+      setupMutationObserver();
+      console.log('✅ DLP Monitor: Successfully initialized');
+      console.log('📍 Current URL:', window.location.href);
+      console.log('🛡️ DLP Rules Active: Domains, Emails, Private IPs, API Keys');
+      return true;
+    }
+  }
+  
+  // Retry logic
+  if (retryCount < MAX_RETRIES) {
+    retryCount++;
+    console.log(`⏳ DLP Monitor: Input not found, retrying in ${RETRY_DELAY}ms... (${retryCount}/${MAX_RETRIES})`);
+    setTimeout(initialize, RETRY_DELAY);
+  } else {
+    console.error('❌ DLP Monitor: Failed to find input after maximum retries');
+    console.log('💡 DLP Monitor: Available textareas:', document.querySelectorAll('textarea').length);
+    console.log('💡 DLP Monitor: Available contenteditable:', document.querySelectorAll('[contenteditable="true"]').length);
+  }
+  
+  return false;
+}
+
+// Start monitoring when DOM is ready
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', initialize);
+} else {
+  // DOM already loaded, start immediately
+  initialize();
+}
+
+// Additional retries for SPAs that load content dynamically
+setTimeout(() => {
+  if (!currentInput) {
+    console.log('🔄 DLP Monitor: Secondary initialization attempt...');
+    retryCount = 0;
+    initialize();
+  }
+}, 3000);
+
+setTimeout(() => {
+  if (!currentInput) {
+    console.log('🔄 DLP Monitor: Tertiary initialization attempt...');
+    retryCount = 0;
+    initialize();
+  }
+}, 6000);
+
+// Listen for URL changes (for SPAs)
+let lastUrl = location.href;
+new MutationObserver(() => {
+  const url = location.href;
+  if (url !== lastUrl) {
+    lastUrl = url;
+    console.log('🌐 DLP Monitor: URL changed, reinitializing...');
+    currentInput = null;
+    retryCount = 0;
+    setTimeout(initialize, 1000);
+  }
+}).observe(document, { subtree: true, childList: true });
+
+console.log('🎯 DLP Monitor: Script ready with enhanced DLP rules (Domains, Emails, IPs, API Keys)');
