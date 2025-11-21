@@ -1,4 +1,4 @@
-// DLP Monitor - Enhanced with Intelligent Keyword Detection
+// DLP Monitor - Enhanced with Intelligent Keyword Detection (Fixed)
 console.log('🚀 DLP Monitor: Extension loaded with Intelligent Keyword Detection');
 
 // Configuration
@@ -17,42 +17,104 @@ function debounce(func, wait) {
   };
 }
 
-// === LOAD DLP KEYWORDS ===
-let DLP_KEYWORDS = null;
-
-// Load keywords from JSON file
-async function loadDLPKeywords() {
-  try {
-    const response = await fetch(chrome.runtime.getURL('dlp_keywords.json'));
-    DLP_KEYWORDS = await response.json();
-    console.log('✅ DLP Keywords loaded successfully');
-  } catch (error) {
-    console.error('❌ Failed to load DLP keywords:', error);
-    // Fallback to embedded keywords
-    DLP_KEYWORDS = {
-      dlp_keywords: {
-        internal_operations: ["confidential", "internal use only", "restricted"],
-        financial_data: ["balance sheet", "P&L", "invoice"],
-        employee_hr: ["employee id", "salary", "payroll"],
-        it_systems: ["password", "API key", "secret key"],
-        legal_compliance: ["NDA", "contract", "GDPR"],
-        research_ip: ["source code", "prototype", "patent"],
-        customer_partner_data: ["customer database", "PII", "crm export"],
-        risk_indicators: ["data leak", "unauthorized access"],
-        code_devops: ["github", "aws_secret_access_key"]
-      },
-      regex_patterns: {
-        credit_card: "(?:\\d[ -]*?){13,16}",
-        email: "[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}",
-        pan_india: "[A-Z]{5}[0-9]{4}[A-Z]{1}",
-        aadhaar: "\\b\\d{4}\\s\\d{4}\\s\\d{4}\\b",
-        ip_address: "\\b\\d{1,3}(\\.\\d{1,3}){3}\\b",
-        aws_key: "AKIA[0-9A-Z]{16}",
-        jwt_token: "eyJ[A-Za-z0-9_-]+?\\.[A-Za-z0-9_-]+?\\.[A-Za-z0-9_-]+"
-      }
-    };
+// === EMBEDDED DLP KEYWORDS (Fallback + Primary) ===
+const DLP_KEYWORDS = {
+  dlp_keywords: {
+    internal_operations: [
+      "confidential", "internal use only", "do not distribute", "restricted",
+      "company proprietary", "non-public", "for internal circulation",
+      "official use only", "sensitive", "trade secret", "classified",
+      "executive communication", "private and confidential", "restricted access",
+      "draft - do not share", "internal document", "not for external distribution",
+      "nda protected", "workflow", "process documentation", "internal policy",
+      "standard operating procedure", "SOP", "internal audit", "incident report",
+      "internal ticket", "internal meeting minutes", "performance review",
+      "employee evaluation", "vendor contract", "project roadmap", "R&D plan",
+      "product roadmap", "beta release", "deployment plan", "release notes",
+      "debug log", "build configuration", "source repository", "jira ticket"
+    ],
+    financial_data: [
+      "balance sheet", "P&L", "profit and loss", "income statement",
+      "general ledger", "revenue forecast", "budget plan", "quarterly report",
+      "financial statement", "cost analysis", "pricing model", "invoice",
+      "billing data", "bank statement", "wire transfer", "SWIFT",
+      "account payable", "account receivable", "payment details", "PAN",
+      "credit card number", "CVV", "IFSC", "SWIFT code", "IBAN",
+      "bank account number", "cardholder name", "transaction id", "UPI id",
+      "GST number", "tax id", "TIN", "CIN"
+    ],
+    employee_hr: [
+      "employee id", "employee record", "HR confidential", "salary",
+      "compensation", "payroll", "bonus", "CTC", "payout",
+      "attendance report", "leave balance", "performance appraisal",
+      "background verification", "ID proof", "Aadhaar", "PAN",
+      "passport number", "driver license", "SSN", "medical record",
+      "emergency contact", "training record", "exit interview",
+      "recruitment data", "candidate resume", "offer letter",
+      "joining form", "termination letter"
+    ],
+    it_systems: [
+      "password", "passphrase", "secret key", "access token", "API key",
+      "client secret", "private key", "public key", "ssh key",
+      "encryption key", "auth token", "jwt", "bearer token",
+      "config.yml", ".env", "database credentials", "root access",
+      "admin login", "VPN configuration", "internal server", "internal IP",
+      "localhost", "staging", "production server", "kubernetes",
+      "dockerfile", "gitlab", "bitbucket", "jira", "confluence",
+      "vpn", "okta", "sso", "aws", "azure", "gcp", "slack workspace",
+      "internal endpoint", "webhook", "internal API"
+    ],
+    legal_compliance: [
+      "non-disclosure agreement", "NDA", "master service agreement", "MSA",
+      "statement of work", "SOW", "contract", "legal review",
+      "intellectual property", "IP rights", "license agreement",
+      "confidentiality clause", "GDPR", "HIPAA", "SOX", "ISO27001",
+      "PCI-DSS", "data protection policy", "compliance audit",
+      "regulatory filing", "privacy notice", "terms of service",
+      "risk assessment"
+    ],
+    research_ip: [
+      "source code", "prototype", "design document", "architecture diagram",
+      "technical specification", "test plan", "API documentation",
+      "algorithm", "machine learning model", "training data", "dataset",
+      "model weights", "patent", "research report", "lab notes",
+      "internal experiment", "formula", "chemical composition",
+      "engineering drawing", "blueprint"
+    ],
+    customer_partner_data: [
+      "customer database", "client list", "crm export", "user data",
+      "PII", "PII data", "email list", "phone number", "address",
+      "customer id", "support ticket", "case number", "complaint details",
+      "customer feedback", "vendor info", "partner agreement",
+      "supplier data", "NDA with vendor", "partner portal"
+    ],
+    risk_indicators: [
+      "upload to external drive", "sent to gmail.com", "unauthorized access",
+      "data leak", "external share", "public link", "data exfiltration",
+      "file transfer", "ftp", "dropbox", "google drive", "onedrive",
+      "mega.nz", "we transfer", "usb device", "email attachment",
+      "compressed archive", ".zip", ".7z", ".rar", "data breach",
+      "incident", "security alert"
+    ],
+    code_devops: [
+      "github", "gitlab", "bitbucket", "token=", "aws_secret_access_key",
+      "aws_access_key_id", "gcp_service_account", "az_connection_string",
+      "firebase_key", "twilio_sid", "smtp_password", "DATABASE_URL",
+      "MONGO_URI", "POSTGRES_USER", "POSTGRES_PASSWORD"
+    ]
+  },
+  regex_patterns: {
+    credit_card: "(?:\\d[ -]*?){13,16}",
+    email: "[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}",
+    pan_india: "[A-Z]{5}[0-9]{4}[A-Z]{1}",
+    aadhaar: "\\b\\d{4}\\s\\d{4}\\s\\d{4}\\b",
+    ip_address: "\\b\\d{1,3}(\\.\\d{1,3}){3}\\b",
+    aws_key: "AKIA[0-9A-Z]{16}",
+    jwt_token: "eyJ[A-Za-z0-9_-]+?\\.[A-Za-z0-9_-]+?\\.[A-Za-z0-9_-]+"
   }
-}
+};
+
+console.log('✅ DLP Keywords loaded (embedded mode)');
 
 // === COMPANY DOMAIN MAPPING ===
 const COMPANY_DOMAINS = {
@@ -61,6 +123,7 @@ const COMPANY_DOMAINS = {
   'amazon.com': 'Amazon',
   'apple.com': 'Apple',
   'facebook.com': 'Meta',
+  'meta.com': 'Meta',
   'netflix.com': 'Netflix',
   'tesla.com': 'Tesla',
   'nvidia.com': 'NVIDIA',
@@ -93,19 +156,16 @@ const COMPANY_DOMAINS = {
 
 // === INTELLIGENT SANITIZATION ENGINE ===
 function intelligentSanitize(text) {
-  if (!DLP_KEYWORDS) {
-    console.warn('⚠️ DLP Keywords not loaded yet');
-    return { sanitized: text, detections: [], hasSensitiveData: false };
-  }
-
   let sanitized = text;
   const detections = [];
   
   // Step 1: Detect Company Names/Domains in the text
   const detectedCompanies = [];
   for (const [domain, companyName] of Object.entries(COMPANY_DOMAINS)) {
-    const domainRegex = new RegExp(domain.replace('.', '\\.'), 'gi');
-    const companyRegex = new RegExp(`\\b${companyName}\\b`, 'gi');
+    // Check for domain
+    const domainRegex = new RegExp(domain.replace(/\./g, '\\.'), 'gi');
+    // Check for company name
+    const companyRegex = new RegExp(`\\b${companyName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'gi');
     
     if (domainRegex.test(text) || companyRegex.test(text)) {
       detectedCompanies.push({ domain, name: companyName });
@@ -130,14 +190,20 @@ function intelligentSanitize(text) {
 
   // Sanitize DLP Keywords
   allKeywords.forEach(({ keyword, category }) => {
-    const keywordRegex = new RegExp(`\\b${keyword.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'gi');
+    // Escape special regex characters in keyword
+    const escapedKeyword = keyword.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const keywordRegex = new RegExp(`\\b${escapedKeyword}\\b`, 'gi');
     const matches = text.match(keywordRegex);
     
     if (matches) {
       matches.forEach(match => {
         // Create masked version
-        const masked = `[REDACTED_${category.toUpperCase()}_${match.substring(0, 3).toUpperCase()}***]`;
-        sanitized = sanitized.replace(new RegExp(`\\b${match.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'gi'), masked);
+        const prefix = match.substring(0, Math.min(3, match.length)).toUpperCase();
+        const masked = `[REDACTED_${category.toUpperCase()}_${prefix}***]`;
+        
+        // Replace in sanitized text
+        const matchRegex = new RegExp(`\\b${match.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'gi');
+        sanitized = sanitized.replace(matchRegex, masked);
         
         detections.push({
           type: `DLP_KEYWORD_${category.toUpperCase()}`,
@@ -158,8 +224,12 @@ function intelligentSanitize(text) {
       
       if (matches) {
         matches.forEach(match => {
-          const masked = `[REDACTED_${patternName.toUpperCase()}_${match.substring(0, 3)}***]`;
-          sanitized = sanitized.replace(match, masked);
+          const prefix = match.substring(0, Math.min(3, match.length));
+          const masked = `[REDACTED_${patternName.toUpperCase()}_${prefix}***]`;
+          
+          // Escape special characters in match for replacement
+          const escapedMatch = match.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+          sanitized = sanitized.replace(new RegExp(escapedMatch, 'g'), masked);
           
           detections.push({
             type: `PATTERN_${patternName.toUpperCase()}`,
@@ -177,7 +247,7 @@ function intelligentSanitize(text) {
 
   // Step 4: Sanitize Domains (but keep company names visible)
   detectedCompanies.forEach(({ domain, name }) => {
-    const domainRegex = new RegExp(domain.replace('.', '\\.'), 'gi');
+    const domainRegex = new RegExp(domain.replace(/\./g, '\\.'), 'gi');
     if (domainRegex.test(sanitized)) {
       const masked = `[DOMAIN:${name}]`;
       sanitized = sanitized.replace(domainRegex, masked);
@@ -454,19 +524,10 @@ function showToastNotification(message, type = 'success') {
   `;
   toast.textContent = message;
   
-  // Add animation
-  const style = document.createElement('style');
-  style.textContent = `
-    @keyframes slideIn {
-      from { transform: translateX(400px); opacity: 0; }
-      to { transform: translateX(0); opacity: 1; }
-    }
-  `;
-  document.head.appendChild(style);
-  
   document.body.appendChild(toast);
   setTimeout(() => {
-    toast.style.animation = 'slideIn 0.3s ease-out reverse';
+    toast.style.opacity = '0';
+    toast.style.transition = 'opacity 0.3s';
     setTimeout(() => toast.remove(), 300);
   }, 3000);
 }
@@ -483,7 +544,7 @@ async function logViolation(detection, fullText, sanitizedText, companies) {
         userIP = data.ip;
       }
     } catch (e) {
-      console.log('IP detection failed');
+      console.log('IP detection skipped');
     }
 
     const violation = {
@@ -532,7 +593,7 @@ async function getUserIdentifier() {
 
 // === DLP CHECKING ===
 function checkForSensitiveData(text) {
-  if (!text || typeof text !== 'string') return false;
+  if (!text || typeof text !== 'string' || text.length < 5) return false;
   
   const result = intelligentSanitize(text);
   
@@ -550,45 +611,61 @@ function checkForSensitiveData(text) {
   return false;
 }
 
-// Platform-specific selectors
+// Platform-specific selectors (ENHANCED FOR GEMINI)
 const PLATFORM_SELECTORS = {
   'openai.com': ['textarea[id*="prompt"]', 'textarea#prompt-textarea', 'div#prompt-textarea[contenteditable="true"]'],
   'chatgpt.com': ['textarea[id*="prompt"]', 'textarea#prompt-textarea', 'div#prompt-textarea[contenteditable="true"]'],
-  'claude.ai': ['[data-testid="chat-input"]', '.ProseMirror[contenteditable="true"]'],
-  'gemini.google.com': ['.ql-editor[contenteditable="true"]', '[contenteditable="true"][data-placeholder]'],
-  'deepseek.com': ['[data-testid="chat-input"]', '.ProseMirror[contenteditable="true"]'],
-  'perplexity.ai': ['textarea[placeholder*="Ask"]', 'textarea[rows]'],
-  'grok.com': ['textarea', '[contenteditable="true"]']
+  'claude.ai': ['[data-testid="chat-input"]', '.ProseMirror[contenteditable="true"]', 'div[contenteditable="true"]'],
+  'gemini.google.com': [
+    '.ql-editor[contenteditable="true"]', 
+    'rich-textarea[contenteditable="true"]',
+    '[contenteditable="true"][data-placeholder]',
+    '.input-area [contenteditable="true"]',
+    'div[contenteditable="true"].ql-editor'
+  ],
+  'deepseek.com': ['[data-testid="chat-input"]', '.ProseMirror[contenteditable="true"]', 'textarea'],
+  'perplexity.ai': ['textarea[placeholder*="Ask"]', 'textarea[rows]', '[role="textbox"]'],
+  'grok.com': ['textarea', '[contenteditable="true"]', '[role="textbox"]']
 };
 
 const FALLBACK_SELECTORS = [
   'textarea[placeholder*="message" i]',
   'textarea[rows]',
   '[contenteditable="true"][role="textbox"]',
+  '[contenteditable="true"]',
   'textarea'
 ];
 
 function findInputElement() {
   const hostname = window.location.hostname;
   
+  // Try platform-specific selectors first
   for (const [domain, selectors] of Object.entries(PLATFORM_SELECTORS)) {
     if (hostname.includes(domain)) {
       for (const selector of selectors) {
         const elements = document.querySelectorAll(selector);
         for (const element of elements) {
-          if (isElementVisible(element)) return element;
+          if (isElementVisible(element)) {
+            console.log(`✅ Found input element for ${domain} with selector: ${selector}`);
+            return element;
+          }
         }
       }
     }
   }
   
+  // Try fallback selectors
   for (const selector of FALLBACK_SELECTORS) {
     const elements = document.querySelectorAll(selector);
     for (const element of elements) {
-      if (isElementVisible(element)) return element;
+      if (isElementVisible(element)) {
+        console.log(`✅ Found input element with fallback selector: ${selector}`);
+        return element;
+      }
     }
   }
   
+  console.warn('⚠️ No input element found');
   return null;
 }
 
@@ -596,11 +673,21 @@ function isElementVisible(element) {
   if (!element) return false;
   const style = window.getComputedStyle(element);
   const rect = element.getBoundingClientRect();
-  return style.display !== 'none' && style.visibility !== 'hidden' && rect.width > 0 && rect.height > 0;
+  return style.display !== 'none' && 
+         style.visibility !== 'hidden' && 
+         rect.width > 0 && 
+         rect.height > 0;
 }
 
 function getTextContent(element) {
   if (!element) return '';
+  
+  // For contenteditable divs (like Gemini)
+  if (element.contentEditable === 'true') {
+    return element.innerText?.trim() || element.textContent?.trim() || '';
+  }
+  
+  // For textarea and input elements
   return element.value || element.textContent?.trim() || element.innerText?.trim() || '';
 }
 
@@ -613,19 +700,23 @@ function attachMonitoring(inputElement) {
   inputElement.dataset.dlpMonitorAttached = 'true';
   currentInput = inputElement;
   
-  console.log('✅ DLP Monitor: Attached with Intelligent Keyword Detection');
+  console.log('✅ DLP Monitor: Attached to input element');
+  console.log('   Element type:', inputElement.tagName);
+  console.log('   ContentEditable:', inputElement.contentEditable);
   
   const checkContent = () => {
     const currentText = getTextContent(inputElement);
-    if (currentText !== lastCheckedText) {
+    if (currentText && currentText !== lastCheckedText && currentText.length > 5) {
       lastCheckedText = currentText;
-      if (currentText) checkForSensitiveData(currentText);
+      checkForSensitiveData(currentText);
     }
   };
   
   const debouncedCheck = debounce(checkContent, CHECK_DELAY);
   
-  ['input', 'keyup', 'change', 'blur', 'paste'].forEach(event => {
+  // Add multiple event listeners for better coverage
+  const events = ['input', 'keyup', 'change', 'blur', 'paste', 'DOMSubtreeModified'];
+  events.forEach(event => {
     inputElement.addEventListener(event, debouncedCheck, true);
   });
   
@@ -633,22 +724,47 @@ function attachMonitoring(inputElement) {
 }
 
 function initialize() {
-  loadDLPKeywords().then(() => {
-    const inputElement = findInputElement();
-    if (inputElement) {
-      attachMonitoring(inputElement);
-      console.log('✅ DLP Monitor initialized with Intelligent Keyword Detection');
-    } else if (retryCount < MAX_RETRIES) {
-      retryCount++;
-      setTimeout(initialize, RETRY_DELAY);
+  const inputElement = findInputElement();
+  if (inputElement) {
+    const attached = attachMonitoring(inputElement);
+    if (attached) {
+      console.log('✅ DLP Monitor initialized successfully');
+      console.log('   Platform:', window.location.hostname);
+      console.log('   Keywords loaded: Yes (embedded mode)');
     }
-  });
+  } else if (retryCount < MAX_RETRIES) {
+    retryCount++;
+    console.log(`⏳ Retry ${retryCount}/${MAX_RETRIES}: Looking for input element...`);
+    setTimeout(initialize, RETRY_DELAY);
+  } else {
+    console.warn('❌ DLP Monitor: Could not find input element after max retries');
+  }
 }
 
+// Initialize with multiple triggers
 if (document.readyState === 'loading') {
   document.addEventListener('DOMContentLoaded', initialize);
 } else {
   initialize();
 }
 
-console.log('🎯 DLP Monitor: Intelligent Keyword Detection Active');
+// Additional initialization after page load (for dynamic content)
+window.addEventListener('load', () => {
+  setTimeout(initialize, 2000);
+});
+
+// MutationObserver to detect dynamically added input elements
+const observer = new MutationObserver(() => {
+  if (!currentInput || !document.contains(currentInput)) {
+    console.log('🔄 Input element changed, reinitializing...');
+    currentInput = null;
+    initialize();
+  }
+});
+
+observer.observe(document.body, {
+  childList: true,
+  subtree: true
+});
+
+console.log('🎯 DLP Monitor: Intelligent Keyword Detection Active (Embedded Mode)');

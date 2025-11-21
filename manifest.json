@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
-  "name": "DLP Monitor - Intelligent Keyword Detection",
-  "version": "3.0",
+  "name": "DLP Monitor - Intelligent Detection",
+  "version": "3.1",
   "description": "Data Loss Prevention monitor with intelligent keyword detection",
   "permissions": [
     "storage"
@@ -27,6 +27,7 @@
       "*://claude.ai/*",
       "*://*.gemini.google.com/*",
       "*://gemini.google.com/*",
+      "*://bard.google.com/*",
       "*://*.deepseek.com/*",
       "*://deepseek.com/*",
       "*://*.perplexity.ai/*",
@@ -36,10 +37,7 @@
       "*://grok.x.com/*"
     ],
     "js": ["content.js"],
-    "run_at": "document_idle"
-  }],
-  "web_accessible_resources": [{
-    "resources": ["dlp_keywords.json"],
-    "matches": ["<all_urls>"]
+    "run_at": "document_idle",
+    "all_frames": false
   }]
 }
